@@ -1,0 +1,26 @@
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# PyInstaller build artifacts & output binary (distribute via GitHub Releases)
+build/work/
+dist/
+
+# Local secrets & user runtime files
+.env
+.env.*
+config.json
+
+# OS / temporary logs
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="session-token" content="__SESSION_TOKEN__" />
+  <title>MiMo Voice Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <rect x="2" y="6" width="2" height="4" rx="1" fill="var(--accent)" />
+            <rect x="5.5" y="3" width="2" height="10" rx="1" fill="var(--accent)" />
+            <rect x="9" y="4.5" width="2" height="7" rx="1" fill="var(--accent)" />
+            <rect x="12.5" y="6.5" width="2" height="3" rx="1" fill="var(--accent)" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">MiMo Voice Studio</div>
+          <div class="brand-sub">语音合成 · P3/音频互转 · 声学试听</div>
+        </div>
+      </div>
+
+      <nav class="tab-track" role="tablist" aria-label="主功能导航">
+        <div id="tabIndicator" class="tab-indicator"></div>
+        <button class="nav-tab active" data-tab="tts" role="tab" aria-selected="true">文字转语音</button>
+        <button class="nav-tab" data-tab="convert" role="tab" aria-selected="false">格式互转</button>
+        <button class="nav-tab" data-tab="player" role="tab" aria-selected="false">播放器</button>
+      </nav>
+
+      <div class="header-actions">
+        <button id="btnThemeToggle" class="icon-btn" title="切换浅色 / 深色主题">
+          <span>◐</span>
+          <span id="themeLabel">切换深色</span>
+        </button>
+        <button id="btnOpenSettings" class="icon-btn" title="API 与输出设置">
+          <span id="apiStatusDot" class="key-dot"></span>
+          <span>设置</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="acoustic-strip" aria-hidden="true"></div>
+
+    <!-- Main Stage -->
+    <main class="stage">
+      <div class="stage-inner">
+
+        <!-- TAB 1: TTS -->
+        <section id="panel-tts" class="view-panel">
+          <div class="tts-grid">
+            <!-- Left Column -->
+            <div class="col-stack">
+              <div class="card">
+                <div class="card-header">
+                  <div class="inline-row">
+                    <span class="card-title">合成内容</span>
+                    <div class="seg-switch" role="group" aria-label="合成模式">
+                      <div id="ttsModeIndicator" class="seg-indicator"></div>
+                      <button id="btnModeSingle" class="seg-btn active" type="button">单条</button>
+                      <button id="btnModeBatch" class="seg-btn" type="button">批量</button>
+                    </div>
+                  </div>
+                  <span id="charCounter" class="muted mono">0 字</span>
+                </div>
+
+                <!-- Single Mode -->
+                <div id="singleModeBox">
+                  <div class="inline-row" style="margin-bottom: 8px;">
+                    <label class="muted" for="singleFilename" style="white-space: nowrap;">输出文件名</label>
+                    <input id="singleFilename" class="field-input mono" type="text" value="mimo_voice_clip" placeholder="例如 morning_greeting（自动加扩展名）" style="flex: 1;" />
+                  </div>
+                  <textarea id="ttsTextarea" class="field-textarea" placeholder="在此输入要合成为语音的文本，支持 Ctrl+Enter 快捷合成...&#10;也可点击下方行内事件标签在光标处插入，或在下方勾选整体风格/方言。">早上好！[轻笑] 今天天气真不错，等会儿准备出门逛逛吗？</textarea>
+
+                  <div class="tag-section">
+                    <div class="inline-row" style="justify-content: space-between;">
+                      <span class="muted">行内情绪/事件（插入光标处，建议每句最多 1 个）：</span>
+                      <button id="btnTagLangToggle" class="pill-btn mono" type="button" style="padding: 2px 8px; font-size: 11px;">中文 / EN</button>
+                    </div>
+                    <div class="tag-group" id="eventTagsRow"></div>
+                  </div>
+                </div>
+
+                <!-- Batch Mode -->
+                <div id="batchModeBox" class="hidden">
+                  <div class="inline-row" style="justify-content: space-between; margin-bottom: 10px;">
+                    <div class="inline-row">
+                      <button id="btnBatchImport" class="btn-secondary" type="button">导入 TXT / CSV / JSON</button>
+                      <input id="batchFileInput" type="file" accept=".txt,.csv,.json" class="hidden" />
+                      <button id="btnBatchAddRow" class="btn-secondary" type="button">+ 添加条目</button>
+                      <button id="btnBatchLoadDemo" class="btn-secondary" type="button">示例列表</button>
+                    </div>
+                    <div class="inline-row">
+                      <button id="btnBatchToggleAll" class="btn-secondary" type="button">全选/反选</button>
+                      <button id="btnBatchClear" class="btn-danger-ghost" type="button">清空</button>
+                    </div>
+                  </div>
+
+                  <div id="batchList" class="batch-list"></div>
+
+                  <div id="batchProgressWrap" class="hidden" style="margin-top: 10px;">
+                    <div class="inline-row" style="justify-content: space-between; margin-bottom: 4px;">
+                      <span id="batchProgressText" class="muted">准备中...</span>
+                      <span id="batchProgressPct" class="muted mono">0%</span>
+                    </div>
+                    <div class="progress-track">
+                      <div id="batchProgressFill" class="progress-fill running"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="divider" style="margin: 12px 0;"></div>
+
+                <!-- Overall Style & Dialect (applies to both Single & Batch) -->
+                <div class="tag-section" style="margin-top: 0;">
+                  <div class="inline-row" style="justify-content: space-between;">
+                    <span class="muted">整体风格（单选，自动隔离冲突人设，自动置顶为 <span class="mono">(风格)</span>）：</span>
+                    <button id="btnClearStyles" class="btn-danger-ghost hidden" type="button" style="padding: 1px 7px; font-size: 11px;">清除选择</button>
+                  </div>
+                  <div class="tag-group" id="stylePillsRow"></div>
+
+                  <div class="muted" style="margin-top: 2px;">方言（单选，自动隔离冲突人设）：</div>
+                  <div class="tag-group" id="dialectPillsRow"></div>
+
+                  <div class="muted" style="margin-top: 2px;">腔调 / 角色 / 唱歌（单选，自动隔离冲突人设）：</div>
+                  <div class="tag-group" id="personaPillsRow"></div>
+
+                  <div id="dialectBanner" class="dialect-banner hidden"></div>
+
+                  <div id="voicedesignWarn" class="tag-hint hidden" style="color: var(--warn);">
+                    当前处于「音色设计」模式（mimo-v2.5-tts-voicedesign）：暂不支持 [事件]/(风格) 括号标签与唱歌，正文中标签将在发送前自动清理，风格由右侧音色描述控制。
+                  </div>
+                  <div class="tag-hint">
+                    官方建议：2–5 句完整文本效果最自然，可用 <span class="mono">……</span> 表停顿、<span class="mono">——</span> 表拖音/打断；方言请尽量用本地口语词汇表达。
+                  </div>
+                </div>
+
+                <div class="divider" style="margin: 12px 0;"></div>
+
+                <!-- Director Instruction -->
+                <div>
+                  <div class="inline-row" style="justify-content: space-between; margin-bottom: 6px;">
+                    <label class="muted" for="directorInstruction">AI 导演指令（自然语言控制语气、语速节奏、情绪与角色）</label>
+                    <div class="inline-row" style="gap: 6px;">
+                      <button id="btnClearInstruction" class="btn-danger-ghost hidden" type="button" style="padding: 1px 6px; font-size: 11px;">清空</button>
+                      <button id="btnTogglePayloadPreview" class="pill-btn" type="button" style="padding: 2px 8px; font-size: 11px;">查看实际发送</button>
+                      <span id="activeModelTag" class="mono muted" style="font-size: 11px;">mimo-v2.5-tts</span>
+                    </div>
+                  </div>
+                  <input id="directorInstruction" class="field-input" type="text" placeholder="留空则纯粹由音色与上方标签控制（示例：语气热情自然，像和朋友轻松聊天）" value="" />
+                  <div class="mini-pill-row" id="instructionSuggestions"></div>
+                  <pre id="payloadPreviewBox" class="payload-preview hidden"></pre>
+                </div>
+              </div>
+
+              <!-- Export & Action Bar -->
+              <div class="card">
+                <div class="inline-row" style="justify-content: space-between;">
+                  <div class="inline-row">
+                    <span class="muted">导出格式</span>
+                    <div class="inline-row" id="ttsFormatGroup">
+                      <button class="pill-btn active mono" data-fmt="wav+p3" type="button">WAV + P3</button>
+                      <button class="pill-btn mono" data-fmt="p3" type="button">P3</button>
+                      <button class="pill-btn mono" data-fmt="wav" type="button">WAV</button>
+                      <button class="pill-btn mono" data-fmt="mp3" type="button">MP3</button>
+                      <button class="pill-btn mono" data-fmt="flac" type="button">FLAC</button>
+                      <button class="pill-btn mono" data-fmt="ogg" type="button">OGG</button>
+                    </div>
+                  </div>
+
+                  <div class="inline-row">
+                    <button id="btnTtsExport" class="btn-secondary" type="button" disabled>导出当前音频</button>
+                    <button id="btnTtsOpenDir" class="btn-secondary" type="button">打开目录</button>
+                    <button id="btnBatchStop" class="btn-secondary hidden" type="button">停止</button>
+                    <button id="btnBatchRetry" class="btn-secondary hidden" type="button">重试失败项</button>
+                    <button id="btnSynthesize" class="btn-cta" type="button">
+                      <span id="btnSynthText">合成并试听</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column: Voices, Presets, DSP -->
+            <div class="col-stack">
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">声色与自定义预设</span>
+                  <div class="inline-row">
+                    <button id="btnSavePreset" class="pill-btn" type="button" style="color: var(--accent); border-color: var(--accent);">+ 保存预设</button>
+                    <button id="btnDeletePreset" class="btn-danger-ghost hidden" type="button">删除</button>
+                  </div>
+                </div>
+
+                <div style="margin-bottom: 10px;">
+                  <select id="presetSelect" class="field-select"></select>
+                </div>
+
+                <div class="seg-switch" style="width: 100%; margin-bottom: 10px;" role="group" aria-label="音色生成模式">
+                  <div id="voiceModeIndicator" class="seg-indicator"></div>
+                  <button id="btnVoiceModePreset" class="seg-btn active" type="button">预置音色</button>
+                  <button id="btnVoiceModeDesign" class="seg-btn" type="button">音色设计 · 纯正方言</button>
+                </div>
+
+                <div id="presetVoicePane">
+                  <div id="featuredVoiceGrid" class="voice-grid"></div>
+                  <div id="moreVoicePills" class="mini-pill-row"></div>
+
+                  <div class="inline-row" style="margin-top: 10px;">
+                    <span class="muted" style="white-space: nowrap;">当前音色</span>
+                    <input id="customVoiceInput" class="field-input mono" type="text" value="茉莉" placeholder="可直接输入其他音色代号..." style="flex: 1;" />
+                  </div>
+                </div>
+
+                <div id="voiceDesignPane" class="hidden" style="display: flex; flex-direction: column; gap: 8px;">
+                  <div class="muted">说话人基础画像（快速切换年龄/性别）：</div>
+                  <div id="archetypePillsRow" class="tag-group"></div>
+
+                  <div class="inline-row" style="justify-content: space-between; margin-top: 2px;">
+                    <label class="muted" for="voiceDesignInput">音色与方言描述（无预置普通话人设）</label>
+                    <button id="btnRebuildDesign" class="btn-secondary" type="button" style="padding: 2px 8px; font-size: 11px;">自动生成</button>
+                  </div>
+                  <textarea id="voiceDesignInput" class="field-textarea" style="min-height: 82px;" placeholder="例如：青年女性，地道川渝本地人，纯正四川话口音。声线自然松弛带点烟火气，不带普通话播音腔，语速适中。"></textarea>
+
+                  <label class="inline-row muted" style="cursor: pointer; font-size: 11.5px;">
+                    <input id="chkStripTagsInDesign" type="checkbox" checked />
+                    <span>发送前自动清理正文中的 [事件]/(风格) 括号标签防误读</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <span class="card-title">精确微调（本地 DSP）</span>
+                    <span class="muted" style="margin-left: 6px; font-size: 11px;">拖动即时重算 · 0 API 消耗</span>
+                  </div>
+                  <button id="btnResetDsp" class="btn-secondary" type="button" style="padding: 4px 10px;">重置</button>
+                </div>
+
+                <div class="col-stack" style="gap: 11px;">
+                  <div class="slider-block">
+                    <div class="slider-meta">
+                      <span class="muted">语速（变速不变调）</span>
+                      <span id="valSpeed" class="mono" style="font-weight: 600;">1.00×</span>
+                    </div>
+                    <input id="slSpeed" class="app-slider" type="range" min="0.50" max="2.00" step="0.05" value="1.00" />
+                  </div>
+
+                  <div class="slider-block">
+                    <div class="slider-meta">
+                      <span class="muted">语调 / 音高（半音）</span>
+                      <span id="valPitch" class="mono" style="font-weight: 600;">0.0 st</span>
+                    </div>
+                    <input id="slPitch" class="app-slider" type="range" min="-6.0" max="6.0" step="0.5" value="0.0" />
+                  </div>
+
+                  <div class="slider-block">
+                    <div class="slider-meta">
+                      <span class="muted">音量增益</span>
+                      <span id="valGain" class="mono" style="font-weight: 600;">0.0 dB</span>
+                    </div>
+                    <input id="slGain" class="app-slider" type="range" min="-12.0" max="12.0" step="0.5" value="0.0" />
+                  </div>
+
+                  <div class="divider"></div>
+
+                  <div class="switch-row">
+                    <div>
+                      <div style="font-size: 12.5px; font-weight: 500;">P3 导出响度标准化 (LUFS)</div>
+                      <div class="muted" style="font-size: 11px;">短语音与 TTS 默认已是合适响度，建议关闭</div>
+                    </div>
+                    <div class="inline-row">
+                      <input id="ttsTargetLufs" class="field-input mono" type="number" step="0.5" min="-36" max="-5" value="-16.0" style="width: 72px; padding: 4px 8px; text-align: center;" />
+                      <label class="toggle">
+                        <input id="ttsLufsToggle" type="checkbox" />
+                        <span class="toggle-slider"></span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="switch-row" style="padding-top: 2px;">
+                    <span class="muted">P3 协议规格</span>
+                    <span class="mono muted" style="font-size: 11.5px;">16 kHz · Mono · 60 ms</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: FORMAT CONVERTER -->
+        <section id="panel-convert" class="view-panel hidden">
+          <div class="col-stack">
+            <div id="convertDropZone" class="drop-zone">
+              <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">点击选择文件，或将音频文件拖拽到此处</div>
+              <div class="muted">免 FFmpeg 纯本地离线互转：WAV ↔ P3 ↔ MP3 ↔ FLAC ↔ OGG</div>
+              <input id="convertFileInput" type="file" multiple accept=".wav,.p3,.mp3,.flac,.ogg" class="hidden" />
+            </div>
+
+            <div class="card">
+              <div class="inline-row" style="justify-content: space-between; margin-bottom: 12px;">
+                <div class="inline-row">
+                  <span class="muted">目标格式</span>
+                  <div class="inline-row" id="convTargetGroup">
+                    <button class="pill-btn active mono" data-fmt="p3" type="button">P3 (Opus 16k)</button>
+                    <button class="pill-btn mono" data-fmt="wav" type="button">WAV</button>
+                    <button class="pill-btn mono" data-fmt="mp3" type="button">MP3</button>
+                    <button class="pill-btn mono" data-fmt="flac" type="button">FLAC</button>
+                    <button class="pill-btn mono" data-fmt="ogg" type="button">OGG</button>
+                  </div>
+                </div>
+
+                <!-- P3 options -->
+                <div id="convP3Opts" class="inline-row">
+                  <span class="muted">响度标准化</span>
+                  <label class="toggle">
+                    <input id="convLufsToggle" type="checkbox" />
+                    <span class="toggle-slider"></span>
+                  </label>
+                  <input id="convTargetLufs" class="field-input mono" type="number" step="0.5" min="-36" max="-5" value="-16.0" style="width: 72px; padding: 4px 8px; text-align: center;" />
+                  <span class="muted mono">LUFS</span>
+                </div>
+
+                <!-- Non-P3 options -->
+                <div id="convAudioOpts" class="inline-row hidden">
+                  <span class="muted">采样率</span>
+                  <select id="convSrSelect" class="field-select mono" style="width: auto; padding: 5px 8px;">
+                    <option value="">保持原样</option>
+                    <option value="16000">16000 Hz</option>
+                    <option value="24000">24000 Hz</option>
+                    <option value="44100">44100 Hz</option>
+                    <option value="48000">48000 Hz</option>
+                  </select>
+                  <span class="muted">声道</span>
+                  <select id="convChSelect" class="field-select" style="width: auto; padding: 5px 8px;">
+                    <option value="">保持原样</option>
+                    <option value="1">单声道</option>
+                    <option value="2">立体声</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="inline-row" style="justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--border);">
+                <div class="inline-row" style="flex: 1; min-width: 240px;">
+                  <span class="muted" style="white-space: nowrap;">输出目录</span>
+                  <input id="convOutputDir" class="field-input mono" type="text" style="flex: 1; min-width: 180px;" />
+                  <button id="btnConvPickDir" class="btn-secondary" type="button">浏览</button>
+                  <button id="btnConvOpenDir" class="btn-secondary" type="button">打开</button>
+                </div>
+                <div class="inline-row">
+                  <label class="inline-row muted" style="cursor: pointer;">
+                    <input id="convApplyDsp" type="checkbox" />
+                    <span>同步应用当前语速/音调参数</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="inline-row">
+                  <span class="card-title">待转换队列</span>
+                  <button id="btnConvSelectAll" class="btn-secondary" type="button" style="padding: 4px 10px;">全选/反选</button>
+                  <button id="btnConvRemoveSel" class="btn-secondary" type="button" style="padding: 4px 10px;">移除选中</button>
+                  <button id="btnConvClear" class="btn-danger-ghost" type="button">清空</button>
+                </div>
+                <div class="inline-row">
+                  <button id="btnConvStop" class="btn-secondary hidden" type="button">停止</button>
+                  <button id="btnConvertSelected" class="btn-secondary" type="button">转换选中</button>
+                  <button id="btnConvertAll" class="btn-cta" type="button">全部转换</button>
+                </div>
+              </div>
+
+              <div id="convQueueList" class="queue-list"></div>
+            </div>
+          </div>
+          <div class="panel-drop-overlay" aria-hidden="true">
+            <div class="panel-drop-card">
+              <div class="panel-drop-title">松开鼠标，添加到待转换队列</div>
+              <div class="muted">支持 WAV / P3 / MP3 / FLAC / OGG</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: AUDIO / P3 PLAYER -->
+        <section id="panel-player" class="view-panel hidden">
+          <div class="player-grid">
+            <div class="card" style="display: flex; flex-direction: column;">
+              <div class="card-header">
+                <span class="card-title">播放列表</span>
+                <div class="inline-row">
+                  <button id="btnPlayerAdd" class="btn-secondary" type="button" style="padding: 4px 10px;">+ 添加音频</button>
+                  <input id="playerFileInput" type="file" multiple accept=".wav,.p3,.mp3,.flac,.ogg" class="hidden" />
+                  <button id="btnPlayerClear" class="btn-danger-ghost" type="button">清空</button>
+                </div>
+              </div>
+              <div id="playlistBox" class="playlist-box"></div>
+            </div>
+
+            <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; gap: 14px;">
+              <div class="inline-row" style="justify-content: space-between; align-items: flex-start;">
+                <div>
+                  <div id="playerTitle" class="mono" style="font-size: 15px; font-weight: 650;">尚未选择音频文件</div>
+                  <div id="playerSubtitle" class="muted" style="margin-top: 3px;">添加 P3 / WAV / MP3 / FLAC / OGG 文件开始试听</div>
+                </div>
+                <span id="playerFormatBadge" class="status-badge mono">--</span>
+              </div>
+
+              <div id="playerSpecChips" class="spec-chips"></div>
+
+              <div class="wave-box">
+                <canvas id="bigWave"></canvas>
+              </div>
+
+              <div class="inline-row" style="justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                <div class="inline-row" style="flex-wrap: wrap;">
+                  <button id="btnPrevTrack" class="btn-secondary" type="button">上一曲</button>
+                  <button id="btnPlayerPlay" class="btn-cta" type="button">播放 / 暂停</button>
+                  <button id="btnPlayerStop" class="btn-secondary" type="button">停止</button>
+                  <button id="btnNextTrack" class="btn-secondary" type="button">下一曲</button>
+                  <button id="btnLoopMode" class="btn-secondary" type="button">循环: 顺序</button>
+                  <button id="btnAutoPlay" class="btn-secondary btn-toggle-active" type="button" aria-pressed="true" title="控制添加、切歌或播完后是否自动播放">自动播放: 开</button>
+                </div>
+                <div class="inline-row">
+                  <button id="btnPlayerExportWav" class="btn-secondary" type="button" disabled>另存 WAV</button>
+                  <button id="btnPlayerExportP3" class="btn-secondary" type="button" disabled>另存 P3</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="panel-drop-overlay" aria-hidden="true">
+            <div class="panel-drop-card">
+              <div class="panel-drop-title">松开鼠标，添加到播放列表</div>
+              <div class="muted">支持 WAV / P3 / MP3 / FLAC / OGG</div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- Persistent Bottom Audio Dock -->
+    <footer class="audio-dock">
+      <button id="btnDockPlay" class="play-circle" type="button" title="播放 / 暂停 (空格)">
+        <svg id="dockIconPlay" width="13" height="14" viewBox="0 0 13 14" fill="currentColor"><path d="M2 1.5l10 5.5-10 5.5V1.5z" /></svg>
+        <svg id="dockIconPause" class="hidden" width="12" height="14" viewBox="0 0 12 14" fill="currentColor"><rect x="1.5" y="1.5" width="3" height="11" rx="1" /><rect x="7.5" y="1.5" width="3" height="11" rx="1" /></svg>
+      </button>
+
+      <button id="btnDockStop" class="btn-secondary" type="button" style="padding: 6px 9px;" title="停止">■</button>
+
+      <div class="dock-track-meta">
+        <div id="dockTitle" class="dock-title mono">等待试听</div>
+        <div id="dockSub" class="dock-sub">MiMo Voice Studio</div>
+      </div>
+
+      <div class="dock-wave-wrap">
+        <canvas id="dockWave"></canvas>
+      </div>
+
+      <div id="dockTime" class="muted mono" style="white-space: nowrap;">0:00.0 / 0:00.0</div>
+
+      <div class="dock-vol" title="试听音量">
+        <span class="muted">🔊</span>
+        <input id="slDockVolume" class="app-slider" type="range" min="0" max="1" step="0.02" value="1" />
+      </div>
+    </footer>
+  </div>
+
+  <!-- Settings Slide-over Drawer -->
+  <div id="drawerBackdrop" class="backdrop"></div>
+  <aside id="settingsDrawer" class="drawer" aria-label="系统设置">
+    <div class="drawer-header">
+      <span style="font-size: 14.5px; font-weight: 650;">API 与本地设置</span>
+      <button id="btnCloseSettings" class="btn-secondary" type="button" style="padding: 4px 9px;">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <div>
+        <div class="inline-row" style="justify-content: space-between; margin-bottom: 5px;">
+          <label class="muted" for="cfgApiKey">MiMo API Key</label>
+          <span id="cfgKeySourceBadge" class="status-badge">未配置</span>
+        </div>
+        <div class="inline-row">
+          <input id="cfgApiKey" class="field-input mono" type="password" placeholder="粘贴 sk-..." style="flex: 1;" />
+          <button id="btnToggleKeyVis" class="btn-secondary" type="button" style="padding: 7px 10px;">显示</button>
+        </div>
+        <div class="inline-row" style="justify-content: space-between; margin-top: 6px;">
+          <span class="muted" style="font-size: 11px;">支持环境变量 MIMO_API_KEY</span>
+          <button id="btnClearApiKey" class="btn-danger-ghost" type="button" style="font-size: 11px;">清除已存 Key</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="muted" for="cfgBaseUrl" style="display: block; margin-bottom: 5px;">Base URL</label>
+        <input id="cfgBaseUrl" class="field-input mono" type="text" placeholder="https://api.xiaomimimo.com/v1" />
+      </div>
+
+      <div>
+        <label class="muted" for="cfgModel" style="display: block; margin-bottom: 5px;">TTS 模型名称</label>
+        <input id="cfgModel" class="field-input mono" type="text" placeholder="mimo-v2.5-tts" />
+      </div>
+
+      <div>
+        <label class="muted" for="cfgOutputDir" style="display: block; margin-bottom: 5px;">默认输出目录</label>
+        <div class="inline-row">
+          <input id="cfgOutputDir" class="field-input mono" type="text" style="flex: 1;" />
+          <button id="btnCfgPickDir" class="btn-secondary" type="button">浏览</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="inline-row" style="justify-content: space-between;">
+        <button id="btnTestConn" class="btn-secondary" type="button">测试 API 连接</button>
+        <span id="testConnStatus" class="muted"></span>
+      </div>
+
+      <div class="card" style="background: var(--surface-2); padding: 10px 12px;">
+        <div class="muted" style="font-size: 11.5px; line-height: 1.6;">
+          所有配置仅保存在本机配置文件：<br />
+          <span id="cfgPathReadout" class="mono" style="word-break: break-all;"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <button id="btnCancelSettings" class="btn-secondary" type="button">取消</button>
+      <button id="btnSaveSettings" class="btn-cta" type="button">保存设置</button>
+    </div>
+  </aside>
+
+  <!-- Save Preset Modal -->
+  <div id="presetModalBackdrop" class="backdrop"></div>
+  <div id="presetModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="presetModalTitle">
+    <div class="card-header">
+      <span id="presetModalTitle" class="card-title">保存自定义声音预设</span>
+      <button id="btnClosePresetModal" class="btn-secondary" type="button" style="padding: 3px 8px;">✕</button>
+    </div>
+    <p class="muted" style="margin: 0 0 10px;">将当前音色、AI 导演指令、语速、语调、音量与 LUFS 偏好保存为预设。</p>
+    <input id="presetNameInput" class="field-input" type="text" placeholder="例如：甜美客服 / 播客男声" maxlength="40" />
+    <div class="inline-row" style="justify-content: flex-end; margin-top: 14px;">
+      <button id="btnCancelPresetModal" class="btn-secondary" type="button">取消</button>
+      <button id="btnConfirmPresetModal" class="btn-cta" type="button">保存</button>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
